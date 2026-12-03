@@ -1,0 +1,231 @@
+{
+  "campaign": "copysymbols.io",
+  "updatedFrom": "copysymbols.io-inner-links-record.xlsx",
+  "rows": [
+    {
+      "rowIndex": 2,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "empty_url"
+    },
+    {
+      "rowIndex": 3,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "posted",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "auto_posted"
+    },
+    {
+      "rowIndex": 4,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "empty_url"
+    },
+    {
+      "rowIndex": 5,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "posted",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "auto_posted"
+    },
+    {
+      "rowIndex": 6,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "empty_url"
+    },
+    {
+      "rowIndex": 7,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "workflow_error: 页面还打不开，没法定位发帖框。"
+    },
+    {
+      "rowIndex": 8,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "empty_url"
+    },
+    {
+      "rowIndex": 9,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "empty_url"
+    },
+    {
+      "rowIndex": 10,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "empty_url"
+    },
+    {
+      "rowIndex": 11,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "posted",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "auto_posted"
+    },
+    {
+      "rowIndex": 12,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "empty_url"
+    },
+    {
+      "rowIndex": 13,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "empty_url"
+    },
+    {
+      "rowIndex": 14,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "no_public_form: No guest submission form found (Blogger comment editor may load inside an iframe after the page fully loads)."
+    },
+    {
+      "rowIndex": 15,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "empty_url"
+    },
+    {
+      "rowIndex": 16,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "empty_url"
+    },
+    {
+      "rowIndex": 17,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "posted",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "auto_posted"
+    },
+    {
+      "rowIndex": 18,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "posted",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "auto_posted"
+    },
+    {
+      "rowIndex": 19,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "empty_url"
+    },
+    {
+      "rowIndex": 20,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "failed",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "auto_failed | not_confirmed"
+    },
+    {
+      "rowIndex": 21,
+      "masterUuid": "",
+      "targetUrl": "",
+      "postedStatus": "posted",
+      "processedAt": "2026-12-02",
+      "innerLinkCount": 0,
+      "detail": "auto_posted"
+    },
+    {
+      "rowIndex": 22,
+      "masterUuid": "175",
+      "targetUrl": "https://createandbabble.com/paper-flowers-made-with-cricut/",
+      "postedStatus": "posted",
+      "processedAt": "2026-12-03",
+      "innerLinkCount": 3,
+      "detail": "auto_posted"
+    },
+    {
+      "rowIndex": 23,
+      "masterUuid": "176",
+      "targetUrl": "https://www.readunwritten.com/2024/01/16/recumbent-etricycles/",
+      "postedStatus": "posted",
+      "processedAt": "2026-12-03",
+      "innerLinkCount": 3,
+      "detail": "auto_posted"
+    },
+    {
+      "rowIndex": 24,
+      "masterUuid": "178",
+      "targetUrl": "https://www.ampfluence.com/social-proof-to-increase-conversions/",
+      "postedStatus": "posted",
+      "processedAt": "2026-12-03",
+      "innerLinkCount": 3,
+      "detail": "auto_posted"
+    },
+    {
+      "rowIndex": 25,
+      "masterUuid": "179",
+      "targetUrl": "https://weeklyworldnews.com/featuredvideo/headlines/182983/vikings-express-dismay-at-not-being-invited-to-thanksgiving/",
+      "postedStatus": "posted",
+      "processedAt": "2026-12-03",
+      "innerLinkCount": 3,
+      "detail": "auto_posted"
+    },
+    {
+      "rowIndex": 26,
+      "masterUuid": "180",
+      "targetUrl": "https://hungryrunnergirl.com/2025/01/silentish-saturday-336.html",
+      "postedStatus": "posted",
+      "processedAt": "2026-12-03",
+      "innerLinkCount": 3,
+      "detail": "auto_posted"
+    }
+  ]
+}

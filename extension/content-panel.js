@@ -52,6 +52,9 @@
       #blsb-panel .domain-list label { display:flex; gap:8px; align-items:flex-start; margin:4px 0; color:#374151; cursor:pointer; }
       #blsb-panel .domain-list .d { font-weight:600; color:#111827; }
       #blsb-panel .domain-list .meta { color:#6b7280; font-size:10px; }
+      #blsb-panel .st-posted { color:#047857; font-weight:600; }
+      #blsb-panel .st-failed { color:#b45309; font-weight:600; }
+      #blsb-panel .section { font-size:10px; font-weight:700; color:#9ca3af; margin:10px 0 4px; text-transform:uppercase; letter-spacing:.04em; }
       #blsb-panel .tag { font-size:10px; padding:2px 8px; border-radius:999px; background:#f3f4f6; color:#6b7280; }
       #blsb-panel .tag.run { background:#d1fae5; color:#047857; }
       #blsb-panel .preview { margin-top:8px; min-height:80px; max-height:120px; overflow:auto; white-space:pre-wrap; font-size:11px; }
@@ -71,12 +74,18 @@
     </div>
     <div class="pane" data-pane="post">
       <p style="margin:0 0 6px;font-size:11px;color:#6b7280;line-height:1.45">
-        列表每行用 <code>[class*="inner-links-value"]</code> 定位；<strong>来源域名</strong>为主键，选中后读取 <code>snippets/域名.json</code>，将 <code>key</code>（锚文本）与 <code>url</code> 拼成帖子。
+        <strong>value</strong> 文件拼正文（key+url）；<strong>record</strong> 文件列出 TARGET_URL 与发帖状态。
       </p>
-      <div class="row" style="margin-top:0">
-        <button type="button" class="ghost" data-refresh-domains>刷新当前页域名</button>
+      <label>素材站（*-inner-links-value）</label>
+      <input type="text" data-campaign value="copysymbols.io" />
+      <div class="row" style="margin-top:6px">
+        <button type="button" class="ghost" data-load-record>加载发帖记录</button>
+        <label style="margin:0;display:flex;align-items:center;gap:4px;font-size:10px"><input type="checkbox" data-pending-only checked style="width:auto;margin:0">仅待处理</label>
       </div>
-      <div class="domain-list" data-domain-list><div class="meta">先刷新列表</div></div>
+      <div class="domain-list" data-record-list><div class="meta">记录：TARGET_URL · 状态 · 内链数</div></div>
+      <div class="section">Semrush 当前页（可选对照）</div>
+      <button type="button" class="ghost" data-refresh-domains style="width:100%;margin-top:2px">刷新表格来源域名</button>
+      <div class="domain-list" data-domain-list style="max-height:80px"><div class="meta">可选</div></div>
       <label>输出格式</label>
       <select data-post-fmt><option value="markdown">Markdown [锚](url)</option><option value="html">HTML &lt;a&gt;</option></select>
       <div class="row">
@@ -100,7 +109,12 @@
   };
 
   let domainItems = [];
+  let recordRows = [];
   let lastPost = "";
+
+  function campaignName() {
+    return (root.querySelector("[data-campaign]").value || "").trim().toLowerCase().replace(/^www\./, "");
+  }
 
   function sendBg(msg) {
     return new Promise((resolve) => {
@@ -170,6 +184,77 @@
       .join("");
   }
 
+  function hostFromUrl(href) {
+    try {
+      return new URL(href).hostname.replace(/^www\./i, "");
+    } catch {
+      return href;
+    }
+  }
+
+  function isPendingRecord(row) {
+    if (!row.targetUrl) return false;
+    return row.postedStatus !== "posted";
+  }
+
+  function renderRecordList(rows) {
+    const wrap = root.querySelector("[data-record-list]");
+    const pendingOnly = root.querySelector("[data-pending-only]").checked;
+    const list = pendingOnly ? rows.filter(isPendingRecord) : rows.filter((r) => r.targetUrl || r.detail);
+    if (!rows.length) {
+      wrap.innerHTML = '<div class="meta">无记录，请先生成 JSON 或检查素材站名称</div>';
+      return;
+    }
+    if (!list.length) {
+      wrap.innerHTML = '<div class="meta">无待处理 TARGET_URL（可取消「仅待处理」查看全部）</div>';
+      return;
+    }
+    wrap.innerHTML = list
+      .map((r) => {
+        const label = r.targetUrl ? hostFromUrl(r.targetUrl) : `行 ${r.rowIndex}`;
+        const stCls = r.postedStatus === "posted" ? "st-posted" : "st-failed";
+        const inner = r.innerLinkCount ? `内链 ${r.innerLinkCount}` : "内链 -";
+        const checked = isPendingRecord(r) ? "checked" : "";
+        const id = r.masterUuid || String(r.rowIndex);
+        return (
+          `<label><input type="checkbox" data-record-id="${escapeAttr(id)}" data-target-url="${escapeAttr(r.targetUrl)}" ${checked}>` +
+          `<span><span class="d">${escapeHtml(label)}</span>` +
+          `<span class="meta"> · <span class="${stCls}">${escapeHtml(r.postedStatus || "?")}</span>` +
+          ` · ${escapeHtml(inner)}` +
+          (r.masterUuid ? ` · #${escapeHtml(r.masterUuid)}` : "") +
+          `</span></span></label>`
+        );
+      })
+      .join("");
+  }
+
+  root.querySelector("[data-load-record]").addEventListener("click", async () => {
+    const campaign = campaignName();
+    if (!campaign) return;
+    const res = await sendBg({ type: "load-record", campaign });
+    if (!res?.ok) {
+      root.querySelector("[data-record-list]").innerHTML =
+        `<div class="meta">${escapeHtml(res?.reason || "加载失败")}</div>`;
+      recordRows = [];
+      return;
+    }
+    recordRows = res.record?.rows || [];
+    renderRecordList(recordRows);
+  });
+
+  root.querySelector("[data-pending-only]").addEventListener("change", () => {
+    if (recordRows.length) renderRecordList(recordRows);
+  });
+
+  function selectedRecordTargets() {
+    const out = [];
+    root.querySelectorAll("[data-record-list] input[type=checkbox]:checked").forEach((cb) => {
+      const url = cb.getAttribute("data-target-url");
+      if (url) out.push(url);
+    });
+    return out;
+  }
+
   root.querySelector("[data-refresh-domains]").addEventListener("click", async () => {
     const res = await sendBg({ type: "list-domains" });
     if (!res?.ok) {
@@ -182,20 +267,33 @@
   });
 
   root.querySelector("[data-compose-post]").addEventListener("click", async () => {
-    const domains = selectedDomains();
-    if (!domains.length) {
-      root.querySelector("[data-post-preview]").textContent = "请先勾选至少一个域名";
+    const campaign = campaignName();
+    if (!campaign) {
+      root.querySelector("[data-post-preview]").textContent = "请填写素材站域名";
       return;
     }
+    const targets = selectedRecordTargets();
+    const domains = selectedDomains();
     const fmt = root.querySelector("[data-post-fmt]").value;
+    const res = await sendBg({ type: "load-snippet", domain: campaign });
+    if (!res?.ok) {
+      root.querySelector("[data-post-preview]").textContent = res?.reason || "素材加载失败";
+      return;
+    }
+    const body = composeLocal(res.snippet, fmt, campaign);
     const blocks = [];
-    for (const domain of domains) {
-      const res = await sendBg({ type: "load-snippet", domain });
-      if (!res?.ok) {
-        blocks.push(`## ${domain}\n（素材缺失: ${res?.reason || "未知"}）`);
-        continue;
+    if (targets.length) {
+      for (const targetUrl of targets) {
+        blocks.push(
+          `### 发帖目标\n${targetUrl}\n\n### 正文（${campaign}）\n\n${body}`,
+        );
       }
-      blocks.push(composeLocal(res.snippet, fmt, domain));
+    } else if (domains.length) {
+      for (const d of domains) {
+        blocks.push(`### Semrush 来源 ${d}\n\n${body}`);
+      }
+    } else {
+      blocks.push(body);
     }
     lastPost = blocks.join("\n\n---\n\n");
     root.querySelector("[data-post-preview]").textContent = lastPost;
@@ -207,9 +305,9 @@
   });
 
   root.querySelector("[data-save-snippet]").addEventListener("click", () => {
-    const domains = selectedDomains();
-    if (domains.length !== 1) {
-      root.querySelector("[data-post-preview]").textContent = "保存时请只勾选一个域名";
+    const campaign = campaignName();
+    if (!campaign) {
+      root.querySelector("[data-post-preview]").textContent = "请填写素材站域名";
       return;
     }
     let snippet;
@@ -220,10 +318,10 @@
       return;
     }
     chrome.runtime.sendMessage(
-      { type: "save-snippet", domain: domains[0], snippet },
+      { type: "save-snippet", domain: campaign, snippet },
       (res) => {
         root.querySelector("[data-post-preview]").textContent = res?.ok
-          ? `已保存 snippets 到浏览器: ${domains[0]}`
+          ? `已保存 snippets 到浏览器: ${campaign}`
           : `保存失败: ${res?.reason || "unknown"}`;
       },
     );

@@ -62,6 +62,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((e) => sendResponse({ ok: false, reason: e.message }));
     return true;
   }
+  if (msg.type === "load-record") {
+    loadPostRecord(msg.campaign)
+      .then(sendResponse)
+      .catch((e) => sendResponse({ ok: false, reason: e.message }));
+    return true;
+  }
 });
 
 function normalizeDomain(d) {
@@ -89,6 +95,29 @@ function composePostFromSnippet(snippet, format = "markdown") {
     }
   }
   return parts.filter(Boolean).join("\n\n");
+}
+
+async function loadPostRecord(campaign) {
+  const key = normalizeDomain(campaign);
+  if (!key) return { ok: false, reason: "无效 campaign" };
+  const storageKey = `record:${key}`;
+  const stored = await chrome.storage.local.get(storageKey);
+  if (stored[storageKey]) {
+    return { ok: true, campaign: key, source: "storage", record: stored[storageKey] };
+  }
+  const url = chrome.runtime.getURL(`snippets/records/${key}-record.json`);
+  try {
+    const res = await fetch(url);
+    if (res.ok) {
+      const record = await res.json();
+      return { ok: true, campaign: key, source: "bundled", record };
+    }
+  } catch { /* */ }
+  return {
+    ok: false,
+    campaign: key,
+    reason: `未找到 snippets/records/${key}-record.json，可用 scripts/xlsx-record-to-json.mjs 从 *-inner-links-record.xlsx 生成`,
+  };
 }
 
 async function loadDomainSnippet(domain) {

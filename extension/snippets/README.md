@@ -10,7 +10,15 @@ node scripts/xlsx-to-snippet.mjs extension/snippets/sources/copysymbols.io-inner
 
 生成同名的 `<域名>.json` 供扩展加载。
 
-选中表格里某一行（通过该行的 `inner-links-value` 单元格关联）时，扩展会加载同名 JSON，把其中的 `key` + `url` 拼进帖子正文：`key` 为锚文本，`url` 为链接地址。
+**记录表** `sources/<域名>-inner-links-record.xlsx`：
+
+```bash
+node scripts/xlsx-record-to-json.mjs extension/snippets/sources/copysymbols.io-inner-links-record.xlsx
+```
+
+→ `extension/snippets/records/<域名>-record.json`（TARGET_URL、posted/failed 等）。详见 [docs/INNER-LINKS-FILES.md](../../docs/INNER-LINKS-FILES.md)。
+
+选中表格行（`inner-links-value`）或记录里的 **TARGET_URL** 时，正文仍来自 **value** JSON：`key` + `url` 拼帖。
 
 ## JSON 格式
 
