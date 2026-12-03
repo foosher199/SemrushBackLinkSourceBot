@@ -76,8 +76,8 @@
       <p style="margin:0 0 6px;font-size:11px;color:#6b7280;line-height:1.45">
         <strong>value</strong> 文件拼正文（key+url）；<strong>record</strong> 文件列出 TARGET_URL 与发帖状态。
       </p>
-      <label>素材站（*-inner-links-value）</label>
-      <input type="text" data-campaign value="copysymbols.io" />
+      <label>素材站（z_backlink_data 同步索引）</label>
+      <select data-campaign-select></select>
       <div class="row" style="margin-top:6px">
         <button type="button" class="ghost" data-load-record>加载发帖记录</button>
         <label style="margin:0;display:flex;align-items:center;gap:4px;font-size:10px"><input type="checkbox" data-pending-only checked style="width:auto;margin:0">仅待处理</label>
@@ -113,8 +113,21 @@
   let lastPost = "";
 
   function campaignName() {
-    return (root.querySelector("[data-campaign]").value || "").trim().toLowerCase().replace(/^www\./, "");
+    const el = root.querySelector("[data-campaign-select]");
+    return (el?.value || "").trim().toLowerCase().replace(/^www\./, "");
   }
+
+  async function loadCampaignOptions() {
+    const sel = root.querySelector("[data-campaign-select]");
+    const res = await sendBg({ type: "load-campaign-index" });
+    const list = res?.index?.campaigns?.map((c) => c.campaign).filter(Boolean) || [];
+    if (!list.length) list.push("copysymbols.io");
+    const prev = campaignName();
+    sel.innerHTML = list.map((d) => `<option value="${escapeAttr(d)}">${escapeHtml(d)}</option>`).join("");
+    if (prev && list.includes(prev)) sel.value = prev;
+    else if (list.includes("copysymbols.io")) sel.value = "copysymbols.io";
+  }
+  loadCampaignOptions().catch(() => {});
 
   function sendBg(msg) {
     return new Promise((resolve) => {

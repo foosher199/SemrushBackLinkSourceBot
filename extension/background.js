@@ -68,6 +68,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((e) => sendResponse({ ok: false, reason: e.message }));
     return true;
   }
+  if (msg.type === "load-campaign-index") {
+    loadCampaignIndex()
+      .then(sendResponse)
+      .catch((e) => sendResponse({ ok: false, reason: e.message }));
+    return true;
+  }
 });
 
 function normalizeDomain(d) {
@@ -95,6 +101,22 @@ function composePostFromSnippet(snippet, format = "markdown") {
     }
   }
   return parts.filter(Boolean).join("\n\n");
+}
+
+async function loadCampaignIndex() {
+  const url = chrome.runtime.getURL("snippets/index.json");
+  try {
+    const res = await fetch(url);
+    if (res.ok) {
+      const index = await res.json();
+      return { ok: true, index };
+    }
+  } catch { /* */ }
+  return {
+    ok: true,
+    index: { campaigns: [{ campaign: "copysymbols.io" }] },
+    fallback: true,
+  };
 }
 
 async function loadPostRecord(campaign) {

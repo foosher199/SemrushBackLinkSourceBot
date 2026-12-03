@@ -8,7 +8,8 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "node --test tests/*.spec.mjs"
+    "test": "node --test tests/*.spec.mjs",
+    "sync:data": "node scripts/sync-z-backlink-data.mjs"
   },
   "repository": {
     "type": "git",
