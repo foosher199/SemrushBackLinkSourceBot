@@ -39,8 +39,10 @@ function readInnerLinksFromRow(rowEl) {
 
 ## 与本仓库工具的关系
 
-1. **翻页导出**：点击「导出当前页面」→ 翻页 → 再导出（Excel/CSV 中含 Internal Links 列）。  
-2. **帖子编排**（扩展 v2.1+）：用 `[class*="inner-links-value"]` **定位表格行**，把该行 **来源页域名** 列出来供勾选；选中后读取 `extension/snippets/<域名>.json`，用文件里的 `key`（锚文本）+ `url` 拼接成 Markdown/HTML 帖子正文（见 `extension/snippets/README.md`）。
+当前 **BackLinkSourceBot 扩展** 只做：**点击「导出当前页面」→ 翻页 → 再导出**。  
+完整列数据（含 Internal Links）在 **下载的 Excel/CSV** 里，由 Semrush 生成。
+
+若要从 **网页 DOM 逐行读出** Internal Links 再合并（不依赖导出文件），需要另加「爬表格列」逻辑，可用上文的 `[class*="inner-links-value"]` 与 `[data-ui-name="DataTable.Row"]` 搭配。
 
 ## 不稳定之处
 

@@ -3,5 +3,3 @@
 node_modules/
 test-results/
 playwright-report/
-z_backlink_data/**/*.xlsx
-z_backlink_data/**/*.xls
