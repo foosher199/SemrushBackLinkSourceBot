@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BackLinkSourceBot · 外链翻页导出",
-  "version": "2.0.5",
+  "version": "2.1.0",
   "description": "Semrush / 3ue 反向链接：每页导出 + 翻页，自动选中含表格的 iframe",
   "permissions": [
     "scripting",
@@ -17,6 +17,12 @@
   "background": {
     "service_worker": "background.js"
   },
+  "web_accessible_resources": [
+    {
+      "resources": ["snippets/*.json"],
+      "matches": ["*://*.3ue.co/*", "*://*.semrush.com/*"]
+    }
+  ],
   "action": {
     "default_title": "BackLinkSourceBot",
     "default_popup": "popup.html"

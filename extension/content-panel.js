@@ -7,7 +7,7 @@
   root.innerHTML = `
     <style>
       #blsb-panel {
-        position:fixed; right:16px; bottom:16px; z-index:2147483647; width:300px;
+        position:fixed; right:16px; bottom:16px; z-index:2147483647; width:320px;
         font:13px/1.45 system-ui,sans-serif; color:#1f2937;
         background:#ffffff; border:1px solid #e5e7eb; border-radius:12px;
         box-shadow:0 4px 24px rgba(15,23,42,.08), 0 1px 3px rgba(15,23,42,.06);
@@ -16,34 +16,77 @@
         padding:10px 12px; font-weight:600; color:#111827;
         border-bottom:1px solid #f3f4f6; display:flex; justify-content:space-between; align-items:center;
       }
-      #blsb-panel .bd { padding:10px 12px; }
+      #blsb-panel .tabs { display:flex; gap:4px; padding:8px 12px 0; border-bottom:1px solid #f3f4f6; }
+      #blsb-panel .tabs button {
+        flex:1; padding:6px 8px; border:0; border-radius:8px 8px 0 0; cursor:pointer;
+        background:#f9fafb; color:#6b7280; font-size:12px; font-weight:600;
+      }
+      #blsb-panel .tabs button.on { background:#fff; color:#7c3aed; box-shadow:inset 0 -2px 0 #7c3aed; }
+      #blsb-panel .pane { display:none; padding:10px 12px; }
+      #blsb-panel .pane.on { display:block; }
       #blsb-panel label { font-size:11px; color:#6b7280; display:block; margin-top:6px; }
-      #blsb-panel input, #blsb-panel select {
+      #blsb-panel input, #blsb-panel select, #blsb-panel textarea {
         width:100%; margin-top:4px; padding:7px 8px;
         background:#f9fafb; border:1px solid #d1d5db; color:#111827; border-radius:8px;
+        box-sizing:border-box;
       }
-      #blsb-panel input:focus, #blsb-panel select:focus { outline:2px solid #c4b5fd; border-color:#a78bfa; background:#fff; }
+      #blsb-panel textarea { min-height:72px; font-family:ui-monospace, monospace; font-size:11px; resize:vertical; }
+      #blsb-panel input:focus, #blsb-panel select:focus, #blsb-panel textarea:focus {
+        outline:2px solid #c4b5fd; border-color:#a78bfa; background:#fff;
+      }
       #blsb-panel .row { display:flex; gap:8px; margin-top:10px; }
-      #blsb-panel button { flex:1; padding:8px; border:0; border-radius:8px; font-weight:600; cursor:pointer; }
+      #blsb-panel button.primary { flex:1; padding:8px; border:0; border-radius:8px; font-weight:600; cursor:pointer; }
       #blsb-panel .go { background:#7c3aed; color:#fff; }
       #blsb-panel .go:hover { background:#6d28d9; }
       #blsb-panel .stop { background:#f3f4f6; color:#374151; border:1px solid #e5e7eb; }
       #blsb-panel .stop:hover { background:#e5e7eb; }
+      #blsb-panel .ghost { background:#fff; color:#4b5563; border:1px solid #e5e7eb; font-size:12px; padding:6px 8px; border-radius:8px; cursor:pointer; }
       #blsb-panel .log {
-        margin-top:8px; max-height:160px; overflow:auto; font-size:11px;
+        margin-top:8px; max-height:120px; overflow:auto; font-size:11px;
         background:#f9fafb; border:1px solid #f3f4f6; padding:8px; border-radius:8px; color:#4b5563;
       }
+      #blsb-panel .domain-list {
+        margin-top:8px; max-height:140px; overflow:auto; border:1px solid #f3f4f6; border-radius:8px; padding:6px;
+        background:#fafafa; font-size:11px;
+      }
+      #blsb-panel .domain-list label { display:flex; gap:8px; align-items:flex-start; margin:4px 0; color:#374151; cursor:pointer; }
+      #blsb-panel .domain-list .d { font-weight:600; color:#111827; }
+      #blsb-panel .domain-list .meta { color:#6b7280; font-size:10px; }
       #blsb-panel .tag { font-size:10px; padding:2px 8px; border-radius:999px; background:#f3f4f6; color:#6b7280; }
       #blsb-panel .tag.run { background:#d1fae5; color:#047857; }
+      #blsb-panel .preview { margin-top:8px; min-height:80px; max-height:120px; overflow:auto; white-space:pre-wrap; font-size:11px; }
     </style>
-    <div class="hd"><span>BackLinkSourceBot 扩展</span><span class="tag" data-st>就绪</span></div>
-    <div class="bd">
+    <div class="hd"><span>BackLinkSourceBot</span><span class="tag" data-st>就绪</span></div>
+    <div class="tabs">
+      <button type="button" class="on" data-tab="export">翻页导出</button>
+      <button type="button" data-tab="post">帖子编排</button>
+    </div>
+    <div class="pane on" data-pane="export">
       <p style="margin:0 0 8px;font-size:11px;color:#6b7280;line-height:1.45">在 iframe 内点「导出当前页面」并翻页。</p>
       <label>导出格式</label><select data-fmt><option value="xls">Excel</option><option value="csv">CSV</option></select>
       <label>导出后等待 ms</label><input type="number" data-de value="5500" min="1000" step="500">
       <label>翻页后等待 ms</label><input type="number" data-dn value="6000" min="1000" step="500">
-      <div class="row"><button type="button" class="go" data-go>开始</button><button type="button" class="stop" data-stop>停止</button></div>
+      <div class="row"><button type="button" class="primary go" data-go>开始</button><button type="button" class="primary stop" data-stop>停止</button></div>
       <div class="log" data-log></div>
+    </div>
+    <div class="pane" data-pane="post">
+      <p style="margin:0 0 6px;font-size:11px;color:#6b7280;line-height:1.45">
+        列表每行用 <code>[class*="inner-links-value"]</code> 定位；<strong>来源域名</strong>为主键，选中后读取 <code>snippets/域名.json</code>，将 <code>key</code>（锚文本）与 <code>url</code> 拼成帖子。
+      </p>
+      <div class="row" style="margin-top:0">
+        <button type="button" class="ghost" data-refresh-domains>刷新当前页域名</button>
+      </div>
+      <div class="domain-list" data-domain-list><div class="meta">先刷新列表</div></div>
+      <label>输出格式</label>
+      <select data-post-fmt><option value="markdown">Markdown [锚](url)</option><option value="html">HTML &lt;a&gt;</option></select>
+      <div class="row">
+        <button type="button" class="primary go" data-compose-post>生成帖子</button>
+        <button type="button" class="primary stop" data-copy-post>复制</button>
+      </div>
+      <div class="preview log" data-post-preview></div>
+      <label>为选中域名保存 JSON（key=锚文本, url=链接）</label>
+      <textarea data-snippet-json placeholder='{"intro":"导语","links":[{"key":"锚文本","url":"https://..."}]}'></textarea>
+      <button type="button" class="ghost" data-save-snippet style="width:100%;margin-top:6px">保存到浏览器（覆盖同名域名）</button>
     </div>`;
   document.documentElement.appendChild(root);
 
@@ -56,11 +99,30 @@
     logEl.scrollTop = logEl.scrollHeight;
   };
 
+  let domainItems = [];
+  let lastPost = "";
+
+  function sendBg(msg) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage(msg, (res) => {
+        resolve(res ?? { ok: false, reason: chrome.runtime.lastError?.message });
+      });
+    });
+  }
+
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.type !== "log") return;
     log(msg.line);
     if (msg.status === "run") { stEl.textContent = "运行中…"; stEl.classList.add("run"); }
     if (msg.status === "idle") { stEl.textContent = "就绪"; stEl.classList.remove("run"); }
+  });
+
+  root.querySelectorAll("[data-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const t = btn.getAttribute("data-tab");
+      root.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b === btn));
+      root.querySelectorAll("[data-pane]").forEach((p) => p.classList.toggle("on", p.getAttribute("data-pane") === t));
+    });
   });
 
   function prefs() {
@@ -81,5 +143,120 @@
     log("正在停止…");
   });
 
-  log("扩展面板就绪。请关闭油猴版避免冲突。");
+  function selectedDomains() {
+    const out = [];
+    root.querySelectorAll("[data-domain-list] input[type=checkbox]:checked").forEach((cb) => {
+      const domain = cb.getAttribute("data-domain");
+      if (domain) out.push(domain);
+    });
+    return [...new Set(out)];
+  }
+
+  function renderDomainList(items) {
+    const wrap = root.querySelector("[data-domain-list]");
+    if (!items.length) {
+      wrap.innerHTML = '<div class="meta">未解析到行（确认表格已加载且在含表格的 iframe 页）</div>';
+      return;
+    }
+    wrap.innerHTML = items
+      .map((it) => {
+        const inner = it.innerLinks != null ? `内链数 ${it.innerLinks}` : (it.innerLinksLabel || "内链列");
+        return (
+          `<label><input type="checkbox" data-domain="${escapeAttr(it.domain)}" checked>` +
+          `<span><span class="d">${escapeHtml(it.domain)}</span>` +
+          `<span class="meta"> · ${escapeHtml(inner)} · ${escapeHtml(truncate(it.sourceUrl, 48))}</span></span></label>`
+        );
+      })
+      .join("");
+  }
+
+  root.querySelector("[data-refresh-domains]").addEventListener("click", async () => {
+    const res = await sendBg({ type: "list-domains" });
+    if (!res?.ok) {
+      root.querySelector("[data-domain-list]").innerHTML =
+        `<div class="meta">${escapeHtml(res?.reason || "刷新失败")}</div>`;
+      return;
+    }
+    domainItems = res.items || [];
+    renderDomainList(domainItems);
+  });
+
+  root.querySelector("[data-compose-post]").addEventListener("click", async () => {
+    const domains = selectedDomains();
+    if (!domains.length) {
+      root.querySelector("[data-post-preview]").textContent = "请先勾选至少一个域名";
+      return;
+    }
+    const fmt = root.querySelector("[data-post-fmt]").value;
+    const blocks = [];
+    for (const domain of domains) {
+      const res = await sendBg({ type: "load-snippet", domain });
+      if (!res?.ok) {
+        blocks.push(`## ${domain}\n（素材缺失: ${res?.reason || "未知"}）`);
+        continue;
+      }
+      blocks.push(composeLocal(res.snippet, fmt, domain));
+    }
+    lastPost = blocks.join("\n\n---\n\n");
+    root.querySelector("[data-post-preview]").textContent = lastPost;
+  });
+
+  root.querySelector("[data-copy-post]").addEventListener("click", () => {
+    if (!lastPost) return;
+    navigator.clipboard.writeText(lastPost).catch(() => {});
+  });
+
+  root.querySelector("[data-save-snippet]").addEventListener("click", () => {
+    const domains = selectedDomains();
+    if (domains.length !== 1) {
+      root.querySelector("[data-post-preview]").textContent = "保存时请只勾选一个域名";
+      return;
+    }
+    let snippet;
+    try {
+      snippet = JSON.parse(root.querySelector("[data-snippet-json]").value || "{}");
+    } catch {
+      root.querySelector("[data-post-preview]").textContent = "JSON 格式无效";
+      return;
+    }
+    chrome.runtime.sendMessage(
+      { type: "save-snippet", domain: domains[0], snippet },
+      (res) => {
+        root.querySelector("[data-post-preview]").textContent = res?.ok
+          ? `已保存 snippets 到浏览器: ${domains[0]}`
+          : `保存失败: ${res?.reason || "unknown"}`;
+      },
+    );
+  });
+
+  function composeLocal(snippet, format, domain) {
+    const head = snippet.title ? `## ${snippet.title}\n\n` : `## ${domain}\n\n`;
+    const parts = [];
+    if (snippet.intro) parts.push(String(snippet.intro).trim());
+    if (snippet.body) parts.push(String(snippet.body).trim());
+    for (const link of snippet.links || []) {
+      const url = String(link.url || "").trim();
+      if (!url) continue;
+      const key = String(link.key ?? "").trim() || url;
+      if (format === "html") {
+        parts.push(`<a href="${escapeAttr(url)}">${escapeHtml(key)}</a>`);
+      } else {
+        parts.push(`[${key}](${url})`);
+      }
+    }
+    return head + parts.filter(Boolean).join("\n\n");
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function escapeAttr(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  }
+  function truncate(s, n) {
+    s = String(s || "");
+    return s.length > n ? s.slice(0, n - 1) + "…" : s;
+  }
+
+  log("扩展面板就绪。翻页导出 · 帖子编排");
 })();

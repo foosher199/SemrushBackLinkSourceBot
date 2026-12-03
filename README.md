@@ -10,6 +10,7 @@
 - 支持 **Excel / CSV**（与页面导出菜单一致）
 - 可配置导出间隔、翻页等待、最大页数
 - 右下角浮窗：开始 / 停止、运行日志
+- **帖子编排**（v2.1+）：用表格行的 `inner-links-value` 列定位行，**按来源域名**勾选，读取 `extension/snippets/<域名>.json`，将文件里的 `key`（锚文本）与 `url` 拼成 Markdown/HTML 发帖正文
 
 
 ## 推荐：Chrome 扩展（v2.0）
