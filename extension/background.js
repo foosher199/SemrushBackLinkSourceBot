@@ -3,6 +3,31 @@ const frameRegistry = new Map();
 /** @type {Map<number, { running: boolean, stop: boolean }>} */
 const tabRuns = new Map();
 
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.status === "loading") frameRegistry.delete(tabId);
+  if (changeInfo.status === "complete") resumePersistedRun(tabId);
+});
+
+function runStorageKey(tabId) {
+  return `blsbActiveRun_${tabId}`;
+}
+
+async function resumePersistedRun(tabId) {
+  const current = tabRuns.get(tabId);
+  if (current?.running) return;
+  const key = runStorageKey(tabId);
+  const saved = (await chrome.storage.local.get(key))[key];
+  if (!saved?.prefs) return;
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab || !/\/analytics\/backlinks/i.test(tab.url || "")) return;
+  startLoop(tabId, saved.prefs, saved.domainIndex || 0).catch((error) => {
+    const run = tabRuns.get(tabId);
+    if (run) run.running = false;
+    chrome.storage.local.remove(key);
+    broadcast(tabId, `恢复任务失败: ${error.message}`, { status: "idle" });
+  });
+}
+
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -19,10 +44,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     });
     return;
   }
+  if (msg.type === "get-run-state") {
+    const tabId = msg.tabId ?? sender.tab?.id;
+    const run = tabId != null ? tabRuns.get(tabId) : null;
+    sendResponse({
+      running: !!run?.running,
+      line: run?.lastLine || "",
+      status: run?.running ? "run" : "idle",
+    });
+    return true;
+  }
   if (msg.type === "start-loop") {
     const tabId = msg.tabId ?? sender.tab?.id;
     if (tabId == null) return;
-    startLoop(tabId, msg.prefs).catch((e) => broadcast(tabId, `错误: ${e.message}`));
+    startLoop(tabId, msg.prefs).catch((e) => {
+      const run = tabRuns.get(tabId);
+      if (run) run.running = false;
+      chrome.storage.local.remove(runStorageKey(tabId));
+      broadcast(tabId, `错误: ${e.message}`, { status: "idle" });
+    });
     sendResponse({ ok: true });
     return true;
   }
@@ -30,12 +70,27 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const tabId = msg.tabId ?? sender.tab?.id;
     const run = tabId != null ? tabRuns.get(tabId) : null;
     if (run) run.stop = true;
+    if (tabId != null) chrome.storage.local.remove(runStorageKey(tabId));
+    sendResponse({ ok: true });
+    return;
+  }
+  if (msg.type === "clear-run-state") {
+    const tabId = msg.tabId ?? sender.tab?.id;
+    if (tabId != null) {
+      const run = tabRuns.get(tabId);
+      if (run) run.stop = true;
+      frameRegistry.delete(tabId);
+      tabRuns.delete(tabId);
+      chrome.storage.local.remove(runStorageKey(tabId));
+    }
     sendResponse({ ok: true });
     return;
   }
 });
 
 function broadcast(tabId, line, extra = {}) {
+  const run = tabRuns.get(tabId);
+  if (run) run.lastLine = line;
   chrome.tabs.sendMessage(tabId, { type: "log", line, ...extra }).catch(() => {});
 }
 
@@ -81,72 +136,195 @@ async function resolveExportFrame(tabId) {
   return pickFrameId(tabId);
 }
 
-async function startLoop(tabId, prefs) {
+async function hasNoBacklinkData(tabId) {
+  let sawEmptyState = false;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const map = frameRegistry.get(tabId);
+    const ids = map ? [...map.keys()] : [0];
+    for (const frameId of ids.length ? ids : [0]) {
+      try {
+        const result = await exec(tabId, frameId, () => {
+          const rows = document.querySelectorAll('[data-ui-name="DataTable.Row"], table tbody tr');
+          if (rows.length > 0) return "has-data";
+          const text = String(document.body?.innerText || "").replace(/\s+/g, " ").trim();
+          return /没有(?:找到|数据)|未找到(?:任何)?数据|未找到.*反向链接|尝试更改筛选器|暂无(?:数据|反向链接)|no\s+(?:backlinks|results|data)(?:\s+found)?|no\s+results\s+found|0\s+(?:backlinks|results)/i.test(text) ? "empty" : "unknown";
+        });
+        if (result === "has-data") return false;
+        if (result === "empty") sawEmptyState = true;
+      } catch {
+        // A frame may disappear while the site finishes rebuilding the page.
+      }
+    }
+    if (attempt < 7) await sleep(500);
+  }
+  return sawEmptyState;
+}
+
+async function startLoop(tabId, prefs, startDomainIndex = 0) {
   const existing = tabRuns.get(tabId);
   if (existing?.running) {
     broadcast(tabId, "已在运行中");
     return;
   }
-  tabRuns.set(tabId, { running: true, stop: false });
+  tabRuns.set(tabId, { running: true, stop: false, lastLine: "扩展后台启动" });
   const delayExport = prefs.delayAfterExportMs ?? 5500;
   const delayNext = prefs.delayAfterNextMs ?? 4500;
-  const maxPages = prefs.maxPages ?? 500;
+  const maxPages = Math.min(20, Math.max(1, Number(prefs.maxPagesPerDomain) || 20));
   const format = prefs.format ?? "xls";
+  let domains = normalizeDomains(prefs.domains);
+  if (domains.length === 0) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    domains = normalizeDomains(domainFromBacklinkUrl(tab?.url || ""));
+  }
+  const runKey = runStorageKey(tabId);
+  await chrome.storage.local.set({ [runKey]: { prefs, domainIndex: startDomainIndex } });
 
   broadcast(tabId, "扩展后台启动", { status: "run" });
   await sleep(500);
 
-  for (let page = 1; page <= maxPages; page++) {
-    const run = tabRuns.get(tabId);
+  const run = tabRuns.get(tabId);
+  if (domains.length === 0) {
+    broadcast(tabId, "未找到域名，请在面板中填写域名列表");
+  }
+  for (let domainIndex = startDomainIndex; domainIndex < domains.length; domainIndex++) {
     if (!run || run.stop) break;
-
-    const frameId = await resolveExportFrame(tabId);
-    broadcast(tabId, `--- 第 ${page} 页 | 使用 frameId=${frameId} ---`);
-
-    const exp = await exec(tabId, frameId, doExportPage, [format]);
-    if (!exp?.ok) {
-      broadcast(tabId, `导出失败: ${exp?.reason || "unknown"}`);
-      if (exp?.frameScores) exp.frameScores.forEach((s) => broadcast(tabId, `  · ${s}`));
-      break;
-    }
-    broadcast(tabId, `已点击导出 (${exp.method})`);
-    await sleep(delayExport);
-
-    if (run.stop) break;
-    const nav = await exec(tabId, frameId, doNextPage, []);
-    if (!nav?.ok) {
-      broadcast(tabId, `翻页失败: ${nav?.reason || "unknown"}`);
-      break;
-    }
-    if (nav.last) {
-      broadcast(tabId, "已到最后一页");
-      break;
-    }
-    broadcast(tabId, `已翻页 (${nav.method})`);
-
-    const waitMs = Math.max(delayNext, 4000);
-    let readyForNextExport = false;
-    for (let w = 0; w < 24; w++) {
-      await sleep(Math.max(350, Math.floor(waitMs / 24)));
-      const pg = await exec(tabId, frameId, readPageNumber, [nav.expectedPage, nav.signature || ""]);
-      if (pg?.ready) {
-        readyForNextExport = true;
-        broadcast(tabId, `页码 ${pg.page}，继续导出当前页`);
-        break;
-      }
-      if (pg?.changedRow) {
-        readyForNextExport = true;
-        broadcast(tabId, "列表已刷新，继续导出当前页");
-        break;
-      }
-    }
-    if (!readyForNextExport) {
-      broadcast(tabId, "翻页可能仍在加载，仍将尝试下一页导出");
+    const domain = domains[domainIndex];
+    await chrome.storage.local.set({ [runKey]: { prefs, domainIndex } });
+    broadcast(tabId, `=== 域名 ${domainIndex + 1}/${domains.length}: ${domain} ===`);
+    await navigateToDomain(tabId, domain);
+    const completed = await exportDomainPages(tabId, run, {
+      delayExport,
+      delayNext,
+      maxPages,
+      format,
+      domain,
+    });
+    if (completed === "stopped") break;
+    if (completed === "error") break;
+    if (domainIndex < domains.length - 1) {
+      await chrome.storage.local.set({ [runKey]: { prefs, domainIndex: domainIndex + 1 } });
+      broadcast(tabId, "当前域名完成，准备切换下一个域名");
+      await sleep(1200);
     }
   }
 
   tabRuns.set(tabId, { running: false, stop: false });
+  await chrome.storage.local.remove(runKey);
   broadcast(tabId, "已结束", { status: "idle" });
+}
+
+function normalizeDomains(value) {
+  return [...new Set(String(value || "").split(/[\s,，、;；]+/).map((item) => {
+    let domain = item.trim();
+    if (!domain) return "";
+    try {
+      if (!/^https?:\/\//i.test(domain)) domain = `http://${domain}`;
+      return new URL(domain).hostname.toLowerCase().replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  }).filter(Boolean))];
+}
+
+function domainFromBacklinkUrl(tabUrl) {
+  try {
+    const q = new URL(tabUrl).searchParams.get("q");
+    return q ? new URL(/^https?:\/\//i.test(q) ? q : `http://${q}`).hostname : "";
+  } catch {
+    return "";
+  }
+}
+
+function buildDomainUrl(tabUrl, domain) {
+  const url = new URL(tabUrl);
+  url.pathname = "/analytics/backlinks/backlinks/";
+  url.searchParams.set("q", `http://${domain}/`);
+  url.searchParams.set("searchType", "domain");
+  url.searchParams.set("ba_mt", "active");
+  return url.toString();
+}
+
+async function navigateToDomain(tabId, domain) {
+  const tab = await chrome.tabs.get(tabId);
+  const targetUrl = buildDomainUrl(tab.url, domain);
+  if (tab.url !== targetUrl) {
+    await chrome.tabs.update(tabId, { url: targetUrl });
+  }
+  broadcast(tabId, `已设置当前域名: ${domain} | 反向链接 | 活跃`);
+  broadcast(tabId, `等待页面切换完成后开始: ${domain}`);
+  await waitForBacklinksPage(tabId, targetUrl);
+}
+
+async function waitForBacklinksPage(tabId, targetUrl) {
+  const expectedQuery = new URL(targetUrl).searchParams.get("q");
+  for (let attempt = 0; attempt < 90; attempt++) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    const run = tabRuns.get(tabId);
+    if (!run || run.stop) return;
+    let queryMatches = false;
+    try {
+      queryMatches = new URL(tab?.url || "").searchParams.get("q") === expectedQuery;
+    } catch {
+      queryMatches = false;
+    }
+    if (tab?.status === "complete" && /\/analytics\/backlinks/i.test(tab.url || "") && queryMatches) {
+      await sleep(1200);
+      return;
+    }
+    await sleep(500);
+  }
+  throw new Error("等待 Backlinks 页面加载超时");
+}
+
+async function exportDomainPages(tabId, run, options) {
+  for (let page = 1; page <= options.maxPages; page++) {
+    if (!run || run.stop) return "stopped";
+    const frameId = await resolveExportFrame(tabId);
+    broadcast(tabId, `--- ${options.domain} | 第 ${page}/${options.maxPages} 页 | frameId=${frameId} ---`);
+
+    const exp = await exec(tabId, frameId, doExportPage, [options.format]);
+    if (!exp?.ok) {
+      if (await hasNoBacklinkData(tabId)) {
+        broadcast(tabId, `${options.domain} 没有反向链接数据（0 页），直接切换下一个域名`);
+        return "done";
+      }
+      broadcast(tabId, `导出失败: ${exp?.reason || "unknown"}`);
+      if (exp?.frameScores) exp.frameScores.forEach((s) => broadcast(tabId, `  · ${s}`));
+      return "error";
+    }
+    broadcast(tabId, `已点击导出 (${exp.method})`);
+    await sleep(options.delayExport);
+
+    if (run.stop) return "stopped";
+    if (page === options.maxPages) {
+      broadcast(tabId, `已达到单域名上限 ${options.maxPages} 页`);
+      return "done";
+    }
+    const nav = await exec(tabId, frameId, doNextPage, []);
+    if (!nav?.ok) {
+      broadcast(tabId, `当前域名已无更多页面，准备切换 (${nav?.reason || "无下一页"})`);
+      return "done";
+    }
+    if (nav.last) {
+      broadcast(tabId, "已到最后一页");
+      return "done";
+    }
+    broadcast(tabId, `已翻页 (${nav.method})`);
+
+    const waitMs = Math.max(options.delayNext, 4000);
+    let readyForNextExport = false;
+    for (let waitIndex = 0; waitIndex < 24; waitIndex++) {
+      await sleep(Math.max(350, Math.floor(waitMs / 24)));
+      const pg = await exec(tabId, frameId, readPageNumber, [nav.expectedPage, nav.signature || ""]);
+      if (pg?.ready || pg?.changedRow) {
+        readyForNextExport = true;
+        broadcast(tabId, pg.page ? `页码 ${pg.page}，继续导出当前页` : "列表已刷新，继续导出当前页");
+        break;
+      }
+    }
+    if (!readyForNextExport) broadcast(tabId, "翻页可能仍在加载，仍将尝试下一页导出");
+  }
+  return "done";
 }
 
 

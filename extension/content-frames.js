@@ -20,11 +20,16 @@
   }
 
   function report() {
-    chrome.runtime.sendMessage({
-      type: "frame-report",
-      score: scoreFrame(),
-      href: location.href,
-    }).catch(() => {});
+    try {
+      if (!chrome.runtime?.id) return;
+      chrome.runtime.sendMessage({
+        type: "frame-report",
+        score: scoreFrame(),
+        href: location.href,
+      }).catch(() => {});
+    } catch {
+      // The page can outlive an extension reload; stop reporting quietly.
+    }
   }
 
   report();

@@ -13,6 +13,9 @@
     h3 { margin: 0 0 8px; color: #111827; }
     p { color: #6b7280; line-height: 1.45; }
     code { background: #f3f4f6; padding: 2px 4px; border-radius: 4px; font-size: 12px; }
+    label { display: block; margin-top: 8px; color: #6b7280; font-size: 11px; }
+    textarea, input { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 7px; border: 1px solid #d1d5db; border-radius: 6px; font: 12px system-ui, sans-serif; }
+    textarea { min-height: 54px; resize: vertical; }
     button {
       width: 100%;
       padding: 10px;
@@ -28,9 +31,14 @@
 </head>
 <body>
   <h3>BackLinkSourceBot</h3>
-  <p>在 Backlinks 列表页使用右下角浅色调面板「开始」。</p>
+  <p>每个域名自动设置为反向链接 / 活跃，最多下载指定页数。</p>
+  <label>域名列表</label>
+  <textarea id="domains" placeholder="example.com&#10;example.org"></textarea>
+  <label>每个域名最多下载页数</label>
+  <input id="maxPages" type="number" min="1" max="20" value="20" />
   <button class="go" id="go">在本页开始（备用）</button>
   <button class="stop" id="stop">停止</button>
+  <button class="stop" id="clear">清理任务状态</button>
   <script src="popup.js"></script>
 </body>
 </html>
