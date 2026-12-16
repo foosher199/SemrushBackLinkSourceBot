@@ -200,10 +200,10 @@ async function startLoop(tabId, prefs, startDomainIndex = 0) {
       domain,
     });
     if (completed === "stopped") break;
-    if (completed === "error") break;
+    if (completed === "error") broadcast(tabId, `跳过导出失败的域名: ${domain}`);
     if (domainIndex < domains.length - 1) {
       await chrome.storage.local.set({ [runKey]: { prefs, domainIndex: domainIndex + 1 } });
-      broadcast(tabId, "当前域名完成，准备切换下一个域名");
+      broadcast(tabId, `准备切换到 ${domains[domainIndex + 1]}`);
       await sleep(1200);
     }
   }
@@ -277,12 +277,21 @@ async function waitForBacklinksPage(tabId, targetUrl) {
 }
 
 async function exportDomainPages(tabId, run, options) {
-  for (let page = 1; page <= options.maxPages; page++) {
+  let exportedPages = 0;
+  while (exportedPages < options.maxPages) {
     if (!run || run.stop) return "stopped";
-    const frameId = await resolveExportFrame(tabId);
-    broadcast(tabId, `--- ${options.domain} | 第 ${page}/${options.maxPages} 页 | frameId=${frameId} ---`);
-
-    const exp = await exec(tabId, frameId, doExportPage, [options.format]);
+    let frameId;
+    let exp;
+    const deadline = Date.now() + 15000;
+    do {
+      frameId = await resolveExportFrame(tabId);
+      if (run.stop) return "stopped";
+      exp = await exec(tabId, frameId, doExportPage, [options.format]);
+      if (!exp?.missingButton) break;
+      if (Date.now() < deadline) {
+        broadcast(tabId, `${options.domain} 等待导出按钮加载`);
+      }
+    } while (Date.now() < deadline);
     if (!exp?.ok) {
       if (await hasNoBacklinkData(tabId)) {
         broadcast(tabId, `${options.domain} 没有反向链接数据（0 页），直接切换下一个域名`);
@@ -292,59 +301,54 @@ async function exportDomainPages(tabId, run, options) {
       if (exp?.frameScores) exp.frameScores.forEach((s) => broadcast(tabId, `  · ${s}`));
       return "error";
     }
-    broadcast(tabId, `已点击导出 (${exp.method})`);
+    exportedPages++;
+    broadcast(tabId, `${options.domain} 已触发导出 ${exportedPages}/${options.maxPages} 页（${exp.method}）`);
     await sleep(options.delayExport);
 
     if (run.stop) return "stopped";
-    if (page === options.maxPages) {
+    if (exportedPages === options.maxPages) {
       broadcast(tabId, `已达到单域名上限 ${options.maxPages} 页`);
       return "done";
     }
-    const nav = await exec(tabId, frameId, doNextPage, []);
+    const previousRows = await exec(tabId, frameId, readRowSignature);
+    const nav = await exec(tabId, frameId, doNextPage);
     if (!nav?.ok) {
       broadcast(tabId, `当前域名已无更多页面，准备切换 (${nav?.reason || "无下一页"})`);
       return "done";
     }
     if (nav.last) {
-      broadcast(tabId, "已到最后一页");
+      broadcast(tabId, `${options.domain} 已到最后一页，共触发导出 ${exportedPages} 页`);
       return "done";
     }
-    broadcast(tabId, `已翻页 (${nav.method})`);
+    broadcast(tabId, `已请求翻页 (${nav.method})`);
 
     const waitMs = Math.max(options.delayNext, 4000);
     let readyForNextExport = false;
     for (let waitIndex = 0; waitIndex < 24; waitIndex++) {
       await sleep(Math.max(350, Math.floor(waitMs / 24)));
-      const pg = await exec(tabId, frameId, readPageNumber, [nav.expectedPage, nav.signature || ""]);
-      if (pg?.ready || pg?.changedRow) {
+      if (run.stop) return "stopped";
+      const rows = await exec(tabId, frameId, readRowSignature);
+      if (previousRows && rows && previousRows !== rows) {
         readyForNextExport = true;
-        broadcast(tabId, pg.page ? `页码 ${pg.page}，继续导出当前页` : "列表已刷新，继续导出当前页");
+        broadcast(tabId, "已确认列表内容更新，继续导出");
         break;
       }
     }
-    if (!readyForNextExport) broadcast(tabId, "翻页可能仍在加载，仍将尝试下一页导出");
+    if (!readyForNextExport) {
+      broadcast(tabId, "等待超时，未确认列表翻页，结束当前域名以避免重复导出");
+      return "error";
+    }
   }
   return "done";
 }
 
 
-function readPageNumber(expectedPage, prevSig) {
-  const norm = (s) => (s || "").replace(/\s+/g, " ").trim();
-  const input =
-    document.querySelector('[data-ui-name="Pagination.PageInput.Value"] input') ||
-    document.querySelector('[data-ui-name="Pagination.PageInput"] input');
-  const page = input ? parseInt(String(input.value).replace(/\D/g, ""), 10) : null;
-  const row =
-    document.querySelector('[data-ui-name="DataTable.Row"]') ||
-    document.querySelector("table tbody tr");
-  let changedRow = false;
-  if (row && prevSig) {
-    const a = row.querySelector('a[href^="http"]');
-    const sig = a ? a.href : norm(row.textContent).slice(0, 100);
-    changedRow = !!(sig && sig !== prevSig);
-  }
-  const ready = Number.isFinite(expectedPage) && Number.isFinite(page) && page >= expectedPage;
-  return { page: Number.isFinite(page) ? page : null, ready, changedRow };
+function readRowSignature() {
+  const rows = document.querySelectorAll('[data-ui-name="DataTable.Row"], table tbody tr, [role="row"], [data-testid="row"]');
+  return Array.from(rows).slice(0, 10).map(row => {
+    const links = Array.from(row.querySelectorAll("a[href]"), link => link.href);
+    return links.length ? links.join(" ") : (row.textContent || "").trim();
+  }).filter(Boolean).join("\n");
 }
 
 /** 在目标 frame 的 MAIN 世界执行：寻找并点击导出 */
@@ -408,7 +412,7 @@ function doExportPage(format) {
       }
     }
   }
-  if (!trigger) return { ok: false, reason: "未找到「导出当前页面」（已忽略「导出」）" };
+  if (!trigger) return { ok: false, missingButton: true, reason: "未找到「导出当前页面」（已忽略「导出」）" };
 
   clickOnce(trigger);
 
@@ -449,25 +453,31 @@ function doNextPage() {
     }
     el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   }
-  function tableSig() {
-    const row =
-      document.querySelector('[data-ui-name="DataTable.Row"]') ||
-      document.querySelector("table tbody tr");
-    if (!row) return String(document.body?.innerText?.length || 0);
-    const a = row.querySelector('a[href^="http"]');
-    return a ? a.href : norm(row.textContent).slice(0, 100);
-  }
   function disabled(el) {
     if (!el) return true;
     if (el.disabled || el.getAttribute("aria-disabled") === "true") return true;
     return String(el.className).toLowerCase().includes("disabled");
   }
 
-  const sig = tableSig();
-
+  const next =
+    document.querySelector('button[data-ui-name="Pagination.NextPage"], [data-ui-name="Pagination.NextPage"] button') ||
+    document.querySelector('[data-ui-name="Pagination.NextPage"]') ||
+    Array.from(document.querySelectorAll("nav button")).find(btn =>
+      /^(next|下一页)$/i.test(norm(btn.getAttribute("aria-label") || btn.textContent))
+    );
   const input =
     document.querySelector('[data-ui-name="Pagination.PageInput.Value"] input') ||
     document.querySelector('[data-ui-name="Pagination.PageInput"] input');
+  const pagination = (input || next)?.closest('[data-ui-name="Pagination"], nav, [role="navigation"]');
+  const totalText = pagination?.textContent?.match(/(?:共\s*(\d+)\s*页|(?:\bof\s+|\/\s*)(\d+)\b)/i);
+  const total = Number(input?.max || input?.getAttribute("aria-valuemax") || totalText?.[1] || totalText?.[2]);
+  if (total > 0 && Number(input?.value) >= total) return { ok: true, last: true };
+  if (next) {
+    if (disabled(next) || next.closest('[aria-disabled="true"]')) return { ok: true, last: true };
+    clickOnce(next);
+    return { ok: true, method: "下一页按钮" };
+  }
+
   if (input && !disabled(input)) {
     const cur = parseInt(String(input.value).replace(/\D/g, ""), 10) || 1;
     input.focus();
@@ -475,29 +485,9 @@ function doNextPage() {
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true }));
     input.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true }));
-    return { ok: true, method: "页码+Enter", signature: sig, last: false, expectedPage: cur + 1 };
+    return { ok: true, method: "页码+Enter", last: false };
   }
 
-  let next =
-    document.querySelector('button[data-ui-name="Pagination.NextPage"]') ||
-    document.querySelector('[data-ui-name="Pagination.NextPage"] button') ||
-    document.querySelector('[data-ui-name="Pagination.NextPage"]');
-  if (next && !disabled(next)) {
-    clickOnce(next);
-    return { ok: true, method: "Pagination.NextPage", signature: sig, last: false };
-  }
-  for (const btn of document.querySelectorAll("nav button")) {
-    if (disabled(btn)) continue;
-    if (btn.getAttribute("data-ui-name") === "Pagination.NextPage") {
-      clickOnce(btn);
-      return { ok: true, method: "Next", signature: sig, last: false };
-    }
-    const t = norm(btn.textContent);
-    if (t === "Next" || t === "下一页") {
-      clickOnce(btn);
-      return { ok: true, method: t, signature: sig, last: false };
-    }
-  }
   return { ok: false, reason: "无页码框且无 Pagination.NextPage" };
 }
 
